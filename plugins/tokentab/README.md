@@ -398,22 +398,27 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 ### Get updates automatically
 
 **In a terminal:** run `/plugin`, then Marketplaces → supertab → Enable auto-update.
-Claude Code checks at startup, and an update applies from the next session.
 
-**In the Claude desktop app:** Desktop starts Claude Code with its auto-updater off.
-That also turns off plugin auto-update, so the switch above does nothing there on its own.
-To turn plugin updates back on, do two things:
+**In the Claude desktop app,** `/plugin` opens the plugins page, which has no auto-update
+switch. Add `"autoUpdate": true` to the `supertab` entry in `~/.claude/settings.json`,
+the entry the Desktop install step above adds, then restart Desktop:
 
-1. Turn on auto-update for the marketplace as above, from a terminal. The setting is
-   saved in `~/.claude`, so Desktop uses it too.
-2. Add this to the `env` block of `~/.claude/settings.json`, then restart Desktop:
+```json
+"extraKnownMarketplaces": {
+  "supertab": {
+    "source": { "source": "github", "repo": "getsupertab/claude-marketplace" },
+    "autoUpdate": true
+  }
+}
+```
 
-   ```json
-   "env": { "FORCE_AUTOUPDATE_PLUGINS": "1" }
-   ```
+Either way, Claude Code checks a few minutes after a session starts. In Desktop, open
+sessions pick up the new version once it lands; in a terminal, the next session does.
 
-Without these, run the two commands at the top of this section from a terminal now and
-then. Desktop uses the same plugin folder, so its next session picks up the new version.
+**If your organisation manages the `supertab` marketplace** (it arrives with your Claude
+sign-in, and `/plugin` shows no auto-update switch for it), only an admin can turn
+auto-update on, by adding `"autoUpdate": true` to it in the organisation's managed
+settings. Until then, run the two commands at the top of this section now and then.
 
 **Installed through buildwithclaude** (`tokentab@buildwithclaude`)**?** That marketplace
 pins one TokenTab version, which we raise after each release. So you update later than
