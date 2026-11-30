@@ -87,11 +87,14 @@ version until they end.
 To update automatically: `/plugin` → Marketplaces → supertab → Enable auto-update.
 Claude Code then checks at startup, and an update applies from the next session.
 
-**Not from the Claude Desktop app.** Desktop starts its bundled `claude` with
-`DISABLE_AUTOUPDATER=1` (the app updates that binary itself), and Claude Code skips
-plugin and marketplace auto-update behind the same flag (`Plugin autoupdate: skipped
-(auto-updater disabled)` in `~/.claude/debug/`). From Desktop, pull updates by hand with
-the two commands above.
+**In the Claude Desktop app** there is no such switch. Add `"autoUpdate": true` to the
+marketplace's entry under `extraKnownMarketplaces` in `~/.claude/settings.json` (the
+entry the Desktop install step adds), then restart Desktop. Claude Code checks a few
+minutes after a session starts, and open sessions pick up the new version.
+
+**A marketplace your organisation manages** (it arrives with your Claude sign-in, with no
+auto-update switch in `/plugin`) auto-updates only if an admin adds `"autoUpdate": true`
+to it in the organisation's managed settings.
 
 ## Remove
 
