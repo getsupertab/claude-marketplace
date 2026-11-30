@@ -7,9 +7,10 @@ description: Export a month of Claude Code spend from TokenTab as a CSV, one row
 
 Run this as one Bash call, exactly as written, in the folder the user wants the file in
 (the current one unless they say otherwise). Do not chain it with `&&`, pipes or
-redirects, and do not quote the path.
+redirects. Keep the path in double quotes: it may hold a space (Claude Desktop's folder
+under `Application Support`).
 
-    python3 ${CLAUDE_PLUGIN_ROOT}/tokentab/tokentab.py --export
+    python3 "${CLAUDE_PLUGIN_ROOT}/tokentab/tokentab.py" --export
 
 That exports this calendar month. For another month, add it as `YYYY-MM`
 (`--export 2026-11`); "last month" is the month before today's. Where `python3` is
@@ -21,12 +22,12 @@ the user the path and the month's total in one or two lines. Each row is a sessi
 calls that month: its id, title, project folder, first and last call, models, calls,
 `cost_usd` for that month only, and `basis`:
 
-- `pay per use`: the account is billed per call; the dollars are TokenTab's estimate at
-  Anthropic's API rates, not the invoice.
 - `subscription, API-rate equivalent`: a Pro, Max or Team plan; nothing was billed per
   call, and the dollars are what the same use would cost at API rates.
-- `unknown`: TokenTab kept no usage reading for the session.
+- `unknown`: TokenTab can't tell how the session was billed (per call on the API, an
+  Enterprise account, or no plan reading yet). The dollars are TokenTab's estimate at
+  Anthropic's API rates, not the invoice.
 
-Say so when the rows are not `pay per use`, so nobody mistakes them for a bill. TokenTab
+Say what the `basis` column means, so nobody mistakes the figures for a bill. TokenTab
 counts only sessions on this computer since it was installed. Older months can be
 missing sessions whose transcripts Claude Code has since cleaned up.

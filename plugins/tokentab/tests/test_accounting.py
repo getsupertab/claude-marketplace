@@ -652,6 +652,11 @@ def pane_check(store, prices):
         errs.append(f"export: October should be the fx session, in full: {rows}")
     if kt.export_rows(store, store, "2026-09"):
         errs.append("export: a month with no calls should have no rows")
+    kept = store.titles.get("fx")
+    store.titles["fx"] = (2, "=HYPERLINK(\"x\")")
+    if kt.export_rows(store, store, "2026-10")[0]["title"] != "'=HYPERLINK(\"x\")":
+        errs.append("export: a title a spreadsheet would run as a formula should be kept as text")
+    store.titles.pop("fx") if kept is None else store.titles.update(fx=kept)
     now = kt.datetime.now().timestamp()
     if abs(kt.month_total([(now, 1.5, 0), (now - 400 * 86400, 9.0, 0)]) - 1.5) > 1e-9:
         errs.append("month_total counts a day outside this month")

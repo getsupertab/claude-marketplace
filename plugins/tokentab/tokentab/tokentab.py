@@ -1070,16 +1070,18 @@ EXPORT_FIELDS = ["session_id", "title", "project", "first", "last", "models", "c
 def export_rows(store, src, month):
     """One row per session with calls in `month` ("YYYY-MM", local time), oldest first: the
     month's calls and cost only, for an expense report. `basis` says what the dollars are: a
-    subscription's are API-rate equivalents, not a bill; unknown when no usage reading was kept."""
+    subscription's are API-rate equivalents, not a bill. No plan windows does not prove per-call
+    billing (Enterprise has none, a first reading can be empty), so that is unknown too."""
+    def cell(s):   # text a spreadsheet would run as a formula is kept as text
+        return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
     rows = []
     for sid, b in src.sessions.items():
         calls = [(ts, dc) for ts, dc in b.calls if datetime.fromtimestamp(ts).strftime("%Y-%m") == month]
         if not calls:
             continue
-        doc = _read_json(os.path.join(WINDOWS_DIR, sid + ".json"))
-        basis = "unknown" if doc is None else "subscription, API-rate equivalent" if read_windows(sid) else "pay per use"
+        basis = "subscription, API-rate equivalent" if read_windows(sid) else "unknown"
         at = [datetime.fromtimestamp(ts).astimezone().isoformat(timespec="seconds") for ts, _ in (min(calls), max(calls))]
-        rows.append({"session_id": sid, "title": store.title(sid) or "", "project": store.project(sid) or "",
+        rows.append({"session_id": sid, "title": cell(store.title(sid) or ""), "project": cell(store.project(sid) or ""),
                      "first": at[0], "last": at[1], "models": " ".join(sorted(b.models)), "calls": len(calls),
                      "cost_usd": f"{sum(dc for _, dc in calls):.4f}", "basis": basis})
     return sorted(rows, key=lambda r: r["first"])
