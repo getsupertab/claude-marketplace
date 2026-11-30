@@ -49,9 +49,9 @@ what's using it.
 | Cost in dollars, per session, day and month | ❌ | ✅ |
 | Which tool or call cost what | ❌ | ✅ |
 | Always on screen | ❌ you run it | ✅ |
-| Warns or stops you *before* you spend | ❌ | ✅ |
+| Warns you *before* you run out | ❌ | ✅ |
 | Claude can see the numbers | ❌ | ✅ |
-| Limits you pick yourself | ❌ | ✅ |
+| Dollar limits you pick yourself, that can stop | ❌ | ✅ (Enterprise and API) |
 
 If you're on Pro or Max and just don't want to hit the wall, `/usage` is honestly fine.
 If you want to know *why* a session got expensive, or you're paying per token, that's
@@ -69,10 +69,12 @@ where TokenTab comes in.
   browser.
 - **Plain answers.** Ask Claude "how much have I spent?" or "where did the money go?" and
   it answers from the same numbers.
-- **Budgets, if you want them.** Session and daily limits that warn you, and can stop
-  tool calls if you ask them to. On Pro, Max or Team they count in percent of your plan's
-  5-hour and weekly windows; on the API they count in dollars. Your account decides,
-  even when you switch between them. Off until you turn them on.
+- **Budgets, if you want them.** On Pro, Max or Team, a daily budget out of your weekly
+  window (or the week or 5-hour window itself), with warnings as it runs down. On
+  Enterprise or the API, a daily or session limit in dollars that warns, and can stop
+  prompts and tool calls if you ask it to. Your account decides the unit, even when you
+  switch between them. Off until you turn them on.
+- **An export for expenses.** A month of sessions as a CSV, one row per session.
 - **Heads-ups that save money.** A handoff note written before the cache can expire, a
   warning before an expensive resend after it goes cold with a button to continue in a
   new chat from the note, and a nudge to start fresh once a new session would be cheaper
@@ -82,7 +84,7 @@ where TokenTab comes in.
 
 ## Install
 
-In Claude Code in a terminal (v2.1.275 or later):
+In Claude Code in a terminal (v2.1.304 or later):
 
 ```
 /plugin install tokentab --marketplace getsupertab/claude-marketplace
@@ -147,15 +149,17 @@ opens it at any time. It refreshes after every API call and every 30 seconds.
 
 The pane has two tabs:
 
-- **Spend**: this session's cost, with a bar against its limit; on a percent
-  budget it leads with the plan's usage windows. On Pro or Max, dollars are what the
-  session would cost at API rates. "Details" shows cost by type (input, cache
+- **Spend**: leads with the budget you watch, as what is left, with a bar that drains:
+  today's budget, the 5-hour window or the week on Pro, Max and Team; this session's or
+  today's dollars against the limit on Enterprise and the API. Dollar figures on Pro, Max
+  and Team are what the use would cost at API rates. "Details" shows cost by type (input, cache
   writes, cache reads, output, thinking) and cost per tool. "Sessions" shows today and
   this month across every session, with this month's ten costliest sessions (the full
   report lists them all). "Share" shows the session as a card to copy, or as a page in the
   browser with an image to download and links to post it on X or LinkedIn.
-- **Settings**: your limits, editable in place, and the switch that opens the pane
-  at session start.
+- **Settings**: in three groups. Budget (on or off, what it watches or its limit, Stop at
+  limit, Economy mode), Session (Handoff note) and Display (Open automatically).
+  "Open full report" sits at the right end of the tab row.
 
 The pane has no keyboard shortcuts. From the keyboard, `ctrl+x tab` moves into the pane,
 Tab and Shift+Tab move between its buttons, and Enter presses one.
@@ -272,7 +276,7 @@ clear about what TokenTab does:
   cost, session id and request id. Never your prompts, Claude's replies or your files.
 - **What it reads:** the cost records Claude Code produces for every API call (it reads
   them and passes them on unchanged), and the session's transcript, to count tokens for
-  the budget guard. The transcript is only read, never copied. It reads no credential,
+  the budget guard and to fill in calls it missed in a resumed session. The transcript is only read, never copied. It reads no credential,
   login or account file.
 - **What it runs:** Python 3, to work out costs and draw the views; `open`, `xdg-open` or
   `explorer.exe` when you choose "Open full report" or the share page; and `uname`, to tell
@@ -303,10 +307,14 @@ For a reviewer reading `hooks/register.tsx`, each kind of call it makes and why:
     The budget guard (`tokentab/guard.py`, run by the plugin's `PreToolUse` and
     `UserPromptSubmit` hooks) reads these files and warns or stops on what they add up to;
     nothing else runs or obeys them.
-  - `budget.json`: your limits, copied from the plugin's default on first run.
+  - `budget.json`: your limits, copied from the plugin's default on first run; a pre-1.14
+    file is kept beside it as `budget.json.old`.
+  - `handoff/<date>-<heading>.md` and `handoff/.index/<session>`: the handoff note, and
+    which session it belongs to.
   - `state/loaded/<session>`, `state/windows/<session>.json` and
     `state/rate_limits.json`: that the module is loaded, and your plan's usage-window
-    percentages, for the guard.
+    percentages, for the guard; `state/week_baseline.json`, where the week stood at the
+    start of the day, for the daily budget.
   - `status/<session>.html` and `.js`, and the share page: the pages "Open full report"
     shows.
 - **What it reads.** The files above, `prices.json` and `budget.json`, the API usage
@@ -326,14 +334,25 @@ For a reviewer reading `hooks/register.tsx`, each kind of call it makes and why:
 
   The environment variables it reads are folder paths and the platform name, never a key
   or token.
+- **Model calls, prompts and commands.** Only for the handoff note and the cold-cache
+  question:
+  - `$.model.fork` asks Claude once, in your session, for the handoff note. It is one API
+    request on your account that reads the cache; nothing goes anywhere else.
+  - `$.prompt.submit` sends *your* prompt when you press Continue, or your prompt with the
+    note after New chat from handoff; `$.prompt.read` and `$.prompt.fill` clear the box
+    once it has gone.
+  - `$.command.run` runs `/clear`, only when you press New chat from handoff.
+  - `$.ui.copy` puts the note on your clipboard, only when you press Copy handoff.
 - **Configuration it sets (`$.config.set`).** Only `tokentab.autoOpen`, its own option,
   when you flip "Open automatically" in the Settings tab. It sets no environment variable
   and no other setting, and it does not hook `config.set`.
 - **Events it hooks.** `session.start` and `session.attach` (open the pane),
   `ui.render` and `ui.press` (its own pane), `command.run` for `/tokentab:status` only
   (answers it in place of the skill's text), `prompt.submit` (opens a pane the start left
-  undrawn; always passes the prompt on), `session.measure` (the usage windows) and
-  `telemetry.log` (below). Every hook passes its event on, and none takes a permission
+  undrawn, and holds back the first prompt on a cold cache), `session.end` (follows the
+  new session after `/clear` or resume), `turn.start` and `turn.complete` (time the
+  handoff note while you're away), `ui.close` (offers the closed pane back),
+  `session.measure` (the usage windows) and `telemetry.log` (below). Every hook passes its event on, and none takes a permission
   decision.
 
 ### The telemetry hook
@@ -374,7 +393,41 @@ claude plugin update tokentab@supertab
 ```
 
 Then start a new session; sessions already open keep the old version until they end.
-The Claude Desktop app never updates plugins on its own, so run these by hand there.
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
+### Get updates automatically
+
+**In a terminal:** run `/plugin`, then Marketplaces → supertab → Enable auto-update.
+Claude Code checks at startup, and an update applies from the next session.
+
+**In the Claude desktop app:** Desktop starts Claude Code with its auto-updater off.
+That also turns off plugin auto-update, so the switch above does nothing there on its own.
+To turn plugin updates back on, do two things:
+
+1. Turn on auto-update for the marketplace as above, from a terminal. The setting is
+   saved in `~/.claude`, so Desktop uses it too.
+2. Add this to the `env` block of `~/.claude/settings.json`, then restart Desktop:
+
+   ```json
+   "env": { "FORCE_AUTOUPDATE_PLUGINS": "1" }
+   ```
+
+Without these, run the two commands at the top of this section from a terminal now and
+then. Desktop uses the same plugin folder, so its next session picks up the new version.
+
+**Installed through buildwithclaude** (`tokentab@buildwithclaude`)**?** That marketplace
+pins one TokenTab version, which we raise after each release. So you update later than
+from `supertab`, and only after we bump the version there. To get each release as it
+ships, install from this marketplace instead:
+
+```bash
+claude plugin uninstall tokentab@buildwithclaude
+claude plugin marketplace add getsupertab/claude-marketplace
+claude plugin install tokentab@supertab
+```
+
+Your ledger and settings live in `plugins/data/tokentab-supertab/` whichever
+marketplace you installed from, so they survive the switch.
 
 ## Uninstall
 
@@ -407,6 +460,7 @@ Everything runs from the plugin folder and writes only to its data folder (and a
 | `ledger/<day>/<session>.jsonl` | One line per API request. |
 | `state/` | The guard's working state; `scan.pickle`, what TokenTab has read of the transcripts so far, so each run reads only what was added (rebuilt from a full read when it cannot be trusted); `perf.jsonl`, how long each run took. |
 | `status/<session>.html` | The browser status page. |
+| `handoff/` | Handoff notes, one per session. |
 
 A ledger line:
 
