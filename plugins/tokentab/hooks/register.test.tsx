@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On, RenderElement, RenderNode } from 'claude-code'
-import { at, barCells, barSvg, chevronSvg, COPY_HANDOFF, dataDir, DONT_SEND, freshNote, HANDOFF_DEFAULTS, HANDOFF_PROMPT, handoffPrompt, handoffStep, HELD_HANDOFF, localTime, NEW_CHAT, noteSlug, SEND_HERE, budgetTypeOf, int, liveLines, NO_SURFACE, pct, reopenLabel, SERIES, shareCard, shareCardSvg, shareLinks, sharePageHtml, sections, shareText, shown, stripAnsi, switchOn, timedOut, todayNote, toneOf, ttlOf, unitOf, usd, weekBaseline, withNewKeys, withSaved, wrapWords } from './register'
+import { at, barCells, barSvg, COPY_HANDOFF, dataDir, DONT_SEND, freshNote, HANDOFF_DEFAULTS, HANDOFF_PROMPT, handoffPrompt, handoffStep, HELD_HANDOFF, localTime, NEW_CHAT, noteSlug, SEND_HERE, budgetTypeOf, int, liveLines, NO_SURFACE, pct, reopenLabel, SERIES, shareCard, shareCardSvg, shareLinks, sharePageHtml, sections, shareText, shown, stripAnsi, switchOn, timedOut, todayNote, toneOf, ttlOf, unitOf, usd, weekBaseline, withNewKeys, withSaved, wrapWords } from './register'
 import type { Idle, Report } from './register'
 
 // The world beneath the plugin: `$.fs` reaches nothing under `claude plugin test`, and
@@ -427,9 +427,10 @@ test('an interactive session opens the pane and draws the Spend tab', async ($, 
     ['tab-spend', 'primary'], ['tab-options', 'secondary'], ['open-browser', undefined], ['share', undefined],
     ['details-toggle', undefined], ['sessions-toggle', undefined],
   ])
-  expect(elements(folded, 'Button').slice(0, 3).map(b => b.label)).toEqual(['Spend', 'Settings', 'Open full report ↗'])
-  // the tabs grouped at the left, "Open full report" pushed to the row's right edge
-  expect(boxesTo(folded, 'open-browser')?.at(-1)).toMatchObject({ justifyContent: 'space-between' })
+  expect(elements(folded, 'Button').slice(0, 4).map(b => b.label)).toEqual(['Spend', 'Settings', 'Open full report ↗', 'Share ⤴'])
+  // the tabs grouped at the left, "Open full report" and Share together at the row's right edge
+  expect(boxesTo(folded, 'open-browser')?.at(-2)).toMatchObject({ justifyContent: 'space-between' })
+  expect(boxesTo(folded, 'share')?.at(-1)).toMatchObject({ key: 'actions' })
   expect(boxesTo(folded, 'tab-spend')?.at(-1)).toMatchObject({ key: 'tabs' })
   // no keyboard shortcuts: Tab or the arrows and Enter reach every Button (Kate, 2026-11-17)
   expect(elements(folded, 'Button').filter(b => b.hotkey !== undefined)).toEqual([])
@@ -611,27 +612,21 @@ test("Spend's details: per tool its calls, cost, a bar against the costliest and
   expect(t.filter(x => x.text === '● ').map(x => x.props.color).slice(-3)).toEqual(['ask', 'ctx', 'read'].map(k => SERIES[k]![0]))
 })
 
-test("Desktop's folds: the bare name on the Button, Figma's chevron beside it, flipping with each press", async ($, on) => {
+test("Desktop's folds: the triangle is in the Button's label, so pressing the arrow folds too", async ($, on) => {
   mock.env(on, { HOME: '/home/t' })
   const clock = mock.clock(on, { now: T0 })
   world(on, FILES)
   await $.session.start({ cwd: '/w', surface: 'desktop', isInteractive: true })
   await clock.settle()
   const draw = () => $.ui.render({ surface: 'desktop', component: 'Pane', requestId: 'tokentab', props: PANE_PROPS })
-  const folds = (node: RenderNode) => ({
-    labels: elements(node, 'Button').filter(b => String(b.key).endsWith('-toggle')).map(b => b.label),
-    chevrons: elements(node, 'Svg').filter(x => String(x.alt).startsWith('chevron')).map(x => x.source),
-  })
-  expect(chevronSvg(false)).toContain('M2 4L6 8.5L10 4')
-  expect(chevronSvg(true)).toContain('M2 8.5L6 4L10 8.5')
-  // folded: no triangle in a label (Desktop draws the label alone), both chevrons pointing down
-  expect(folds(await draw())).toEqual({ labels: ['DETAILS', 'SESSIONS'], chevrons: [chevronSvg(false), chevronSvg(false)] })
+  const labels = (node: RenderNode) => elements(node, 'Button').filter(b => String(b.key).endsWith('-toggle')).map(b => b.label)
+  expect(labels(await draw())).toEqual(['DETAILS ▾', 'SESSIONS ▾'])
+  // no chevron drawn beside a label, where a press would not land
+  expect(elements(await draw(), 'Svg').filter(x => String(x.alt).startsWith('chevron'))).toEqual([])
   await $.ui.press(press('details-toggle', 'desktop'))
-  expect(folds(await draw()).chevrons).toEqual([chevronSvg(true), chevronSvg(false)])
+  expect(labels(await draw())).toEqual(['DETAILS ▴', 'SESSIONS ▾'])
   await $.ui.press(press('sessions-toggle', 'desktop'))
-  expect(folds(await draw()).chevrons).toEqual([chevronSvg(true), chevronSvg(true)])
-  await $.ui.press(press('details-toggle', 'desktop'))
-  expect(folds(await draw()).chevrons).toEqual([chevronSvg(false), chevronSvg(true)])
+  expect(labels(await draw())).toEqual(['DETAILS ▴', 'SESSIONS ▴'])
 })
 
 test('while the pane is not placed, the status line carries the numbers', async ($, on) => {
@@ -1592,7 +1587,7 @@ test('the headline picks the hero: today shows what is left of the day, the rest
   t = texts(tree)
   expect(t.some(x => x.text === "TODAY'S SPEND")).toBe(true)
   expect(t.find(x => x.text === '$5.94' && x.props.size === 'title')).toBeDefined()
-  expect(t.some(x => x.text === 'today, every session')).toBe(true)
+  expect(t.some(x => x.text === 'today, every session')).toBe(false)
   expect(t.some(x => x.text === '$5.94 of $40.00 · this session $3.61 · warn only')).toBe(true)
   expect(elements(tree, 'Svg').filter(s => s.alt !== 'separator' && !String(s.alt).startsWith('chevron'))[0]!.alt).toBe('15% of the daily limit')
 
