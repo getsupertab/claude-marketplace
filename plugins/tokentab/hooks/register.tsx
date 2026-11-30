@@ -1275,7 +1275,7 @@ export const register: Register = (on, pluginOptions) => {
     // refresh that invalidates into another render.
     const empty = view === 'options' ? options === undefined : report === undefined && error === undefined
     if (empty && running === undefined) void refresh($)
-    // The tabs at the left, "Open full report" at the right edge, as it leaves the pane
+    // The tabs at the left; "Open full report" and Share at the right edge, as both leave the pane
     const tabs = (
       <Box gap={1} justifyContent="space-between" alignItems="center">
         <Box key="tabs" gap={1}>
@@ -1284,16 +1284,20 @@ export const register: Register = (on, pluginOptions) => {
               onPress={() => show($, t.view)} />
           ))}
         </Box>
-        <Button key="open-browser" label="Open full report ↗" onPress={() => { void openSnapshot($) }} />
+        <Box key="actions" gap={1}>
+          <Button key="open-browser" label="Open full report ↗" onPress={() => { void openSnapshot($) }} />
+          {view === 'spend' && report?.session && (
+            <Button key="share" label="Share ⤴" onPress={() => { void openSharePage($, report!) }} />
+          )}
+        </Box>
       </Box>
     )
     const body = view === 'options' ? optionsTab($, e)
       : report === undefined ? <Text dimColor>loading...</Text>
       : spendTab($, e, report)
-    // 24 px under the tabs on Desktop and mobile; a cell surface keeps one row, as `xl` would be two
-    const cells = e.surface === 'terminal' || e.surface === 'vscode'
+    // 16 px under the tabs on Desktop and mobile; `lg` is one row on a cell surface
     return (
-      <Box flexDirection="column" gap={cells ? 1 : 'xl'}>
+      <Box flexDirection="column" gap="lg">
         {tabs}
         <Box key="below-tabs" flexDirection="column" gap={1}>
           {error !== undefined && <Text color="error">TokenTab: {error}</Text>}
@@ -1504,48 +1508,18 @@ function cell($: EngineInterface, e: RenderEvent, text: string, width: number, s
 /** The colour of a share by its rank: four hues, then grey for the rest. */
 const shareSeries = (rank: number) => `model_${Math.min(rank + 1, 5)}`
 const SESSIONS_COLOURED = 10
-/** The terminal's fold label: a triangle after the name, down while folded and up while open. */
+/** A fold's label: a triangle after the name, down while folded and up while open. */
 export const toggleLabel = (name: string, open: boolean): string => `${name} ${open ? '▴' : '▾'}`
 
-/** Figma's 12 px chevron (TokenTab / Spend, nodes 1140:12 and 1140:14), down while folded and
- *  up while open, in the secondary text colour of the light or dark ground. */
-export function chevronSvg(open: boolean): string {
-  const [light, dark] = TOKENS.surface.secondary!
-  const d = open ? 'M2 8.5L6 4L10 8.5' : 'M2 4L6 8.5L10 4'
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12" fill="none">'
-    + `<style>path{stroke:${light}}@media(prefers-color-scheme:dark){path{stroke:${dark}}}</style>`
-    + `<path d="${d}" stroke-width="1.5"/></svg>`
-}
-
-/** A fold's toggle. The terminal draws `DETAILS ▾` dim, as before. Desktop draws only a
- *  Button's label and drops its children, so there the label is the bare name, at full
- *  strength as in the frame, with Figma's chevron beside it as an Svg. No gap between them:
- *  the native button's own inner padding (about 7 px) stands in for the frame's 8 px.
- *
- *  On Desktop the chevron itself takes no press: only the name does. A decision for the
- *  design, tried both ways (2026-11-19). A Button's label is plain text and an Svg child is
- *  refused, so a pressable chevron has to be a text character; the nearest, `DETAILS ∨`/`∧`,
- *  worked but did not look like Kate's frame. An Svg drawn beneath a label left blank at its
- *  end (`position: "absolute"`, pinned right) was tried once and the pane froze, but the
- *  same day showed the pane also freezes on main once its tree grows past about 128 KiB
- *  (SESSIONS and DETAILS both open), so that try may deserve a second look.
- *  Should the API gain an icon on Button, or an Svg inside one, the chevron can move in. */
+/** A fold's toggle: the name and a triangle in one Button's label, so the arrow takes the press
+ *  too. Desktop draws only a Button's label and refuses an Svg in it, so Figma's Svg chevron
+ *  beside the label could not be pressed. */
 function foldToggle($: EngineInterface, e: RenderEvent, key: string, name: string, open: boolean, flip: () => void): RenderChildren {
-  const { Box, Text, Button } = $.ui.resolve(e)
-  const onPress = () => { flip(); $.ui.invalidate('ui.render') }
-  if (e.surface === 'terminal') {
-    return (
-      <Button key={key} label={toggleLabel(name, open)} plain onPress={onPress}>
-        <Text size="footnote" dimColor>{toggleLabel(name, open)}</Text>
-      </Button>
-    )
-  }
-  const { Svg } = $.ui.resolve(e)
+  const { Text, Button } = $.ui.resolve(e)
   return (
-    <Box key={`${key}-row`} alignItems="center" gap={0} flexShrink={0}>
-      <Button key={key} label={name} plain onPress={onPress} />
-      <Svg source={chevronSvg(open)} alt={open ? 'chevron up, open' : 'chevron down, folded'} width={12} height={12} />
-    </Box>
+    <Button key={key} label={toggleLabel(name, open)} plain onPress={() => { flip(); $.ui.invalidate('ui.render') }}>
+      <Text size="footnote" dimColor>{toggleLabel(name, open)}</Text>
+    </Button>
   )
 }
 const sessionSeries = (rank: number) => (rank < SESSIONS_COLOURED ? `session_${rank + 1}` : 'session_other')
@@ -1717,12 +1691,9 @@ function spendTab($: EngineInterface, e: RenderEvent, r: Report): RenderChildren
     </Box>
   )
   return (
-    <Box flexDirection="column" gap={1}>
+    <Box flexDirection="column" gap="lg">
       <Box key="hero" flexDirection="column" gap="xs">
-        <Box justifyContent="space-between" alignItems="center">
-          {label($, e, lead ? LEAD_NAME[lead.scope] : todaySpend ? "today's spend" : 'session spend')}
-          {badge}
-        </Box>
+        {label($, e, lead ? LEAD_NAME[lead.scope] : todaySpend ? "today's spend" : 'session spend')}
         <Box justifyContent="space-between" alignItems="center">
           <Box alignItems="center" gap={1} flexShrink={1}>
             <Text size="title" weight="bold" tabular>
@@ -1732,11 +1703,9 @@ function spendTab($: EngineInterface, e: RenderEvent, r: Report): RenderChildren
               ? <Text size="footnote" dimColor>{lead.scope === 'today'
                 ? "of today's budget left"
                 : `left${limitOf(lead, ' · ')}${resets(lead)}`}</Text>
-              : todaySpend ? <Text size="footnote" dimColor>today, every session</Text>
-                : s.plan && <Text size="footnote" dimColor>at API rates</Text>}
+              : !todaySpend && s.plan && <Text size="footnote" dimColor>at API rates</Text>}
           </Box>
-          <Button key="share" label="↑ Share"
-            onPress={() => { void openSharePage($, r) }} />
+          {badge}
         </Box>
         {/* A window's bar holds what is left, as its figure does, and drains from the right like a battery */}
         {lead ? bar($, e, [{ series: toneOf(lead.frac ?? lead.used / 100), frac: leadLeft(lead) }],

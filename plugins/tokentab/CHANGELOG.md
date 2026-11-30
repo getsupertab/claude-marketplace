@@ -4,6 +4,14 @@ Changes since 1.3.4, the version listed in the
 [buildwithclaude](https://github.com/davepoon/buildwithclaude) marketplace (2026-11-11).
 The numbers in brackets are pull requests in this repository.
 
+## 1.17.2 (2026-11-30)
+
+- Spend tab polish: in the Claude desktop app the DETAILS and SESSIONS arrows now fold
+  and unfold too, not only the words. Share moves next to "Open full report", with its
+  icon after the text. The "% of limit left" badge sits beside the figure, just above the
+  bar. The "today, every session" caption is gone. The gaps under the tabs and between
+  the Spend tab's sections are 16 px.
+
 ## 1.17.1 (2026-11-30)
 
 - The README explains how to turn on automatic updates in the terminal and in the Claude
