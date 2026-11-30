@@ -3,6 +3,8 @@
 name: TokenTab
 
 on:
+  # Both paths lists leave out .claude-plugin/marketplace.json: add it to both once a step reads it.
+  # A filtered-out PR never reports, so before making a check here required, add an always-run job.
   # Push to main only: a PR branch's pushes already run through pull_request.
   push:
     branches: [main]
