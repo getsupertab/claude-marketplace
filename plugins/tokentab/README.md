@@ -342,7 +342,9 @@ For a reviewer reading `hooks/register.tsx`, each kind of call it makes and why:
     note after New chat from handoff; `$.prompt.read` and `$.prompt.fill` clear the box
     once it has gone.
   - `$.command.run` runs `/clear`, only when you press New chat from handoff.
-  - `$.ui.copy` puts the note on your clipboard, only when you press Copy handoff.
+  - `$.ui.copy` puts the note and your held prompt on your clipboard: when you press Copy
+    handoff, or when New chat from handoff cannot clear the chat or send the new prompt,
+    so you can paste them yourself.
 - **Configuration it sets (`$.config.set`).** Only `tokentab.autoOpen`, its own option,
   when you flip "Open automatically" in the Settings tab. It sets no environment variable
   and no other setting, and it does not hook `config.set`.
@@ -431,8 +433,12 @@ claude plugin marketplace add getsupertab/claude-marketplace
 claude plugin install tokentab@supertab
 ```
 
-Your ledger and settings live in `plugins/data/tokentab-supertab/` whichever
-marketplace you installed from, so they survive the switch.
+Your ledger lives in `plugins/data/tokentab-supertab/` whichever marketplace you
+installed from, so it survives the switch. Your budget settings do not if they come from
+before 1.14 (buildwithclaude listed 1.3.4): the first start keeps them as
+`budget.json.old` and writes the defaults, which have budgets and Stop at limit off. Set
+your budget again on the Settings tab, and switch Stop at limit back on if you had a
+dollar limit stop you.
 
 ## Uninstall
 
