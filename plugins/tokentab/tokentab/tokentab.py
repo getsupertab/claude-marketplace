@@ -1064,6 +1064,27 @@ def month_sessions(store, src):
     return [session_row(store, sid, c, total) for sid, c in sorted(spent.items(), key=lambda kv: -kv[1])]
 
 
+EXPORT_FIELDS = ["session_id", "title", "project", "first", "last", "models", "calls", "cost_usd", "basis"]
+
+
+def export_rows(store, src, month):
+    """One row per session with calls in `month` ("YYYY-MM", local time), oldest first: the
+    month's calls and cost only, for an expense report. `basis` says what the dollars are: a
+    subscription's are API-rate equivalents, not a bill; unknown when no usage reading was kept."""
+    rows = []
+    for sid, b in src.sessions.items():
+        calls = [(ts, dc) for ts, dc in b.calls if datetime.fromtimestamp(ts).strftime("%Y-%m") == month]
+        if not calls:
+            continue
+        doc = _read_json(os.path.join(WINDOWS_DIR, sid + ".json"))
+        basis = "unknown" if doc is None else "subscription, API-rate equivalent" if read_windows(sid) else "pay per use"
+        at = [datetime.fromtimestamp(ts).astimezone().isoformat(timespec="seconds") for ts, _ in (min(calls), max(calls))]
+        rows.append({"session_id": sid, "title": store.title(sid) or "", "project": store.project(sid) or "",
+                     "first": at[0], "last": at[1], "models": " ".join(sorted(b.models)), "calls": len(calls),
+                     "cost_usd": f"{sum(dc for _, dc in calls):.4f}", "basis": basis})
+    return sorted(rows, key=lambda r: r["first"])
+
+
 def session_row(store, sid, cost, total):
     """One row of the sessions list: its title, else its project, else its id; `detail` is the
     dimmed rest: the short id when untitled, so two sessions in one project stay apart, and
@@ -1649,6 +1670,9 @@ def main():
                     help="the status line and the reopen button's text as JSON, implies --once")
     ap.add_argument("--report", action="store_true",
                     help="the pane's tabs as JSON (spend, tools), for the hooks module, implies --once")
+    ap.add_argument("--export", nargs="?", const=datetime.now().strftime("%Y-%m"), metavar="YYYY-MM",
+                    type=lambda s: s if re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", s) else ap.error(f"--export: not YYYY-MM: {s}"),
+                    help="write that month's sessions (default this month) to tokentab-YYYY-MM.csv here, print its path")
     ap.add_argument("--all", action="store_true", help="include cross-project totals")
     ap.add_argument("--interval", type=float, default=2.0, help="refresh seconds (default 2)")
     ap.add_argument("--perf-note", metavar="JSON",
@@ -1661,7 +1685,7 @@ def main():
             note = None
         perf_log(note if isinstance(note, dict) else {"note": a.perf_note})
         return
-    mode = "report" if a.report else "json" if a.json else "status" if a.status or a.status_json else "once" if a.once else "live"
+    mode = "export" if a.export else "report" if a.report else "json" if a.json else "status" if a.status or a.status_json else "once" if a.once else "live"
     try:
         run(a)
     except BaseException as e:
@@ -1684,6 +1708,17 @@ def run(a):
 
     store, led = scanned(prices)
     sid = a.session or store.newest_session()
+
+    if a.export:
+        import csv
+        _, src = source(store, led, sid)
+        path = os.path.abspath(f"tokentab-{a.export}.csv")
+        with open(path, "w", newline="", encoding="utf-8-sig") as f:   # the BOM: Excel reads it as UTF-8
+            w = csv.DictWriter(f, EXPORT_FIELDS)
+            w.writeheader()
+            w.writerows(export_rows(store, src, a.export))
+        print(path)
+        return
 
     if a.json or a.status or a.status_json or a.once or a.report:
         if a.report:

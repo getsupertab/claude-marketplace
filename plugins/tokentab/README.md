@@ -182,6 +182,13 @@ python3 ~/.claude/plugins/cache/supertab/tokentab/*/tokentab/tokentab.py
 
 Add `--once` for a single snapshot or `--json` for the raw numbers.
 
+**For an expense report.** "Export my spend" (or "last month's") writes
+`tokentab-YYYY-MM.csv` in the current folder: one row per session that month, with its
+title, project, models, calls and cost. On the command line it's `--export`, or
+`--export 2026-11` for another month. The dollars are TokenTab's estimate at API rates,
+not your invoice; on Pro, Max or Team the `basis` column says they're an API-rate
+equivalent, since nothing was billed per call.
+
 To stop the pane opening on its own, switch off Open automatically on the Settings tab, or in a terminal
 session set `tokentab.autoOpen` in `/config`.
 
@@ -271,7 +278,7 @@ clear about what TokenTab does:
   `explorer.exe` when you choose "Open full report" or the share page; and `uname`, to tell
   macOS from Linux. Nothing else.
 - **Where it writes:** only `plugins/data/tokentab-supertab/` in your Claude config
-  folder. Uninstalling leaves that folder; delete it to remove the data.
+  folder, and an export's CSV where you ask for it. Uninstalling leaves that folder; delete it to remove the data.
 - **It's open source** (Apache 2.0), so you don't have to take our word for any of this.
 
 ### What the hooks module does, call by call
@@ -390,9 +397,9 @@ too.
 | `scripts/loaded-check.sh` | Tells you once, on your first prompt, if your Claude Code is too old to load TokenTab. |
 | `tokentab/tokentab.py`, `tokentab/sankey.py` | The accounting, the terminal view, and the browser status page. |
 | `tokentab/budget.py` | Checks and saves a changed limit. |
-| `skills/` | `/tokentab:status`, `/tokentab:budget`, and the spend answers Claude gives. |
+| `skills/` | `/tokentab:status`, `/tokentab:budget`, `/tokentab:export`, and the spend answers Claude gives. |
 
-Everything runs from the plugin folder and writes only to its data folder:
+Everything runs from the plugin folder and writes only to its data folder (and an export, where you ask for it):
 
 | In `plugins/data/tokentab-supertab/` | |
 |---|---|
