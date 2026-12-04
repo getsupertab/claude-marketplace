@@ -960,7 +960,8 @@ async function refreshNow($: EngineInterface): Promise<void> {
       $.ui.status(undefined)
     } else {
       const out = JSON.parse(await python($, 'tokentab.py', ['--status-json', '--session', id])) as { line: string; button?: string | null }
-      $.ui.status(withSaved(out.line.trim(), saved, id))
+      // Once the person closed the pane, the reopen button carries the headline: one bar, not two.
+      $.ui.status(closedByPerson ? undefined : withSaved(out.line.trim(), saved, id))
       reopenText = out.button ?? undefined
     }
     if (await pageIsOpen($)) await python($, 'sankey.py', ['--session', id, '--push', pushPath(await dataRoot($), id)])
@@ -1209,9 +1210,10 @@ export const register: Register = (on, pluginOptions) => {
   // Once the person closed the pane, the hint line under the prompt keeps its text and gains
   // the button that opens the pane again, two cells after it (the engine lays the line out
   // only as wide as its content, so it cannot sit at the row's right end). The hint line, not the band above
-  // the prompt: the engine draws a fold mark beside anything in the band.
+  // the prompt: the engine draws a fold mark beside anything in the band. The terminal only:
+  // Desktop draws this line too, and there the band carries the button.
   on('ui.render', { component: 'PromptHint' }, ($, e, next) => {
-    if (!closedByPerson) return next(e)
+    if (!closedByPerson || e.surface !== 'terminal') return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
     return (
       <Box>
@@ -1222,7 +1224,7 @@ export const register: Register = (on, pluginOptions) => {
   })
 
   // The cold-cache question, in the band above the prompt. Off the terminal the band also
-  // carries the reopen button: Desktop draws no hook's tree in the hint line.
+  // carries the reopen button, the only one there (the hint line's is the terminal's).
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
     if (!coldAsk) {
