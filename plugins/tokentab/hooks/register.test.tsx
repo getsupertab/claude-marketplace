@@ -1,7 +1,7 @@
 import { test, expect, mock } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On, RenderElement, RenderNode } from 'claude-code'
-import { at, barCells, barSvg, COPY_HANDOFF, dataDir, DONT_SEND, freshNote, HANDOFF_DEFAULTS, HANDOFF_PROMPT, handoffPrompt, handoffStep, HELD_HANDOFF, localTime, NEW_CHAT, noteSlug, SEND_HERE, budgetTypeOf, int, liveLines, NO_SURFACE, pct, reopenLabel, SERIES, shareCard, shareCardSvg, shareLinks, sharePageHtml, sections, shareText, shown, stripAnsi, switchOn, timedOut, todayNote, toneOf, ttlOf, unitOf, usd, weekBaseline, withNewKeys, withSaved, wrapWords } from './register'
+import { at, barCells, barSvg, COLD_NEW_CHAT, COLD_SEND, CONTINUE, COPY_HANDOFF, dataDir, DONT_SEND, freshNote, HANDOFF_DEFAULTS, HANDOFF_PROMPT, handoffPrompt, handoffStep, HELD_HANDOFF, localTime, NEW_CHAT, noteSlug, SEND_HERE, budgetTypeOf, int, liveLines, NO_SURFACE, pct, reopenLabel, SERIES, shareCard, shareCardSvg, shareLinks, sharePageHtml, sections, shareText, shown, stripAnsi, switchOn, timedOut, todayNote, toneOf, ttlOf, unitOf, usd, weekBaseline, withNewKeys, withSaved, wrapWords } from './register'
 import type { Idle, Report } from './register'
 
 // The world beneath the plugin: `$.fs` reaches nothing under `claude plugin test`, and
@@ -1247,6 +1247,8 @@ test('with no Python 3 at all, the error says what was tried', async ($, on) => 
 })
 
 const COLD = "this session's prompt cache has expired (idle 1h 10m, 1h cache). Sending now re-writes 180,000 tokens, about $3.38. A new session starts at about $1.41."
+// What guard.py --cold-check prints for it: the sentence and its figures.
+const COLD_CHECK = { cold: COLD, tokens: 180_000, now: 3.375, fresh: 1.40625 }
 
 const BAND = { surface: 'desktop' as const, component: 'AbovePrompt' as const, requestId: 'above-prompt',
   props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 100, scroll: { offset: 0, bodyRows: 11 }, view: {} } }
@@ -1264,7 +1266,7 @@ function coldWorld(on: On, cold: string | undefined, surfaces: ('terminal' | 'de
     const out = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (argv.includes('-c')) return out('3\n')
     if (argv.includes('--cold-confirm')) { seen.confirms++; return out('{}') }
-    return out(JSON.stringify(cold ? { cold } : {}))
+    return out(JSON.stringify(cold ? { ...COLD_CHECK, cold } : {}))
   })
   on('prompt.submit', ($, e) => { seen.sent.push(`${e.origin.kind}: ${e.text}`); return { text: e.text } })
   return seen
@@ -1277,10 +1279,12 @@ test('a cold cache holds the prompt back at once and asks in the band above the 
   const seen = coldWorld(on, COLD)
   expect(await $.prompt.submit({ text: 'go on with the refactor', wait: false, origin: { kind: 'sdk' } })).toEqual(HELD)
   expect(seen.sent).toEqual([])
-  expect(await lines($)).toEqual([
-    "This session's prompt cache has expired (idle 1h 10m, 1h cache). Sending now re-writes 180,000 tokens, about $3.38. A new session starts at about $1.41.",
-    'Send your prompt anyway?',
+  const tree = await $.ui.render(BAND)
+  expect(texts(tree).map(x => x.text)).toEqual([
+    COLD_SEND,
+    'Sending re-writes 180,000 tokens, about $3.38; a new session starts at about $1.41.',
   ])
+  expect(elements(tree, 'Button').map(b => b.label)).toEqual([CONTINUE, DONT_SEND])
 })
 
 test('Continue confirms with the guard, then sends the prompt again as the person\'s own', async ($, on) => {
@@ -1346,7 +1350,7 @@ test('after /clear the cold check and the loaded marker follow the new session i
     if (at < 0) return out('{}')
     seen.checked.push(argv[at + 1]!)
     // The ended conversation's cache is cold; the new one has made no call yet.
-    return out(JSON.stringify(argv[at + 1] === SID ? { cold: COLD } : {}))
+    return out(JSON.stringify(argv[at + 1] === SID ? COLD_CHECK : {}))
   })
   on('prompt.submit', ($, e) => { seen.sent.push(e.text); return { text: e.text } })
   on('session.end', ($, e) => ({ sessionId: e.sessionId }))
@@ -1384,7 +1388,7 @@ test('a /clear that lands while the cold check runs leaves the new conversation 
     const out = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (e.argv.includes('-c')) return out('3\n')
     if (e.argv.includes('--cold-check')) await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } })
-    return out(JSON.stringify({ cold: COLD }))
+    return out(JSON.stringify(COLD_CHECK))
   })
   on('prompt.submit', ($, e) => { seen.sent.push(e.text); return { text: e.text } })
   expect(await $.prompt.submit({ text: 'raced', wait: false, origin: { kind: 'composer' } })).toEqual({ text: 'raced' })
@@ -1792,7 +1796,7 @@ function handoffWorld($: Engine, on: On, opts: { clears?: boolean, copies?: bool
     const out = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
     if (argv.includes('-c')) return out('3\n')
     if (argv.includes('--cold-confirm')) { seen.confirms++; return out('{}') }
-    if (argv.includes('--cold-check') && id === SID) return out(JSON.stringify({ cold: COLD, started: (T0 - 70 * MIN) / 1000 }))
+    if (argv.includes('--cold-check') && id === SID) return out(JSON.stringify({ ...COLD_CHECK, started: (T0 - 70 * MIN) / 1000 }))
     return out('{}')
   })
   on('prompt.submit', ($, e) => {
@@ -1818,9 +1822,8 @@ function handoffWorld($: Engine, on: On, opts: { clears?: boolean, copies?: bool
 }
 
 const HANDOFF_LINES = [
-  "This session's prompt cache has expired (idle 1h 10m, 1h cache). Sending now re-writes 180,000 tokens, about $3.38. A new session starts at about $1.41.",
-  'A handoff note was written before the cache expired. A new chat can start from it; this one stays under /resume.',
-  'Continue in a new chat?',
+  COLD_NEW_CHAT,
+  'Sending here re-writes 180,000 tokens, about $3.38; a new chat starts at about $1.41. This chat stays under /resume.',
 ]
 
 test('with a fresh handoff note, the cold-cache band offers a new chat from it', async ($, on) => {
@@ -1840,7 +1843,7 @@ test('a note under its pre-1.15.0 name is still offered', async ($, on) => {
 test('a note older than the last call is not offered', async ($, on) => {
   handoffWorld($, on, { noteAt: T0 - 80 * MIN })
   expect(await $.prompt.submit({ text: 'go on', wait: false, origin: { kind: 'composer' } })).toEqual(HELD)
-  expect((await lines($)).at(-1)).toBe('Send your prompt anyway?')
+  expect((await lines($))[0]).toBe(COLD_SEND)
 })
 
 test('New chat from handoff clears the chat and sends the note and the held prompt as the first prompt', async ($, on) => {
