@@ -1287,8 +1287,11 @@ def handoff_touch_case():
         r = subprocess.run([sys.executable, guard, "--cold-check", "s"], env=env, capture_output=True)
         return json.loads(r.stdout or b"null")
 
-    if "cold" not in (check(None) or {}):
+    first = check(None) or {}
+    if "cold" not in first:
         errs.append("handoff touch: a 70-minute-old call with no note should be cold")
+    elif not all(isinstance(first.get(k), (int, float)) and first[k] > 0 for k in ("tokens", "now", "fresh")):
+        errs.append(f"cold check: the band's figures (tokens, now, fresh) are missing, got {first}")
     if check(20, "s.md") != {}:
         errs.append("handoff touch: a pre-1.15.0 note written 20 minutes ago should keep the cache warm")
     os.remove(os.path.join(data, "handoff", "s.md"))

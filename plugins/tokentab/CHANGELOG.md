@@ -4,6 +4,13 @@ Changes since 1.3.4, the version listed in the
 [buildwithclaude](https://github.com/davepoon/buildwithclaude) marketplace (2026-11-11).
 The numbers in brackets are pull requests in this repository.
 
+## 1.17.4 (2026-12-10)
+
+- The cold-cache question above the prompt box puts its question and buttons first, under
+  a one-line headline, with the costs in one dim line after them. In a terminal the band
+  is short, and the buttons, New chat from handoff among them, had scrolled out of view
+  under "n more".
+
 ## 1.17.3 (2026-12-04)
 
 - After you close the pane, the Claude desktop app shows one TokenTab bar, not three: the

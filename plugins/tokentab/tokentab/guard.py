@@ -305,7 +305,8 @@ def handoff_touched(sid, last):
     return (written,) + tuple(last[1:]) if written and written > last[0] else last
 
 def cold_resume(cold, prices, last):
-    """The cold-cache sentence when the cache has expired on a large context, else None."""
+    """When the cache has expired on a large context, its sentence (`text`) and the figures
+    the band above the prompt box shows (`tokens`, `now`, `fresh`), else None."""
     if not cold or not last:
         return None
     started, ctx, model, ttl = last
@@ -315,9 +316,11 @@ def cold_resume(cold, prices, last):
         return None
     wr = rate(prices, model, "cache_write_" + ttl)
     fresh = int(cold.get("fresh_session_tokens", 75000))
-    return (f"this session's prompt cache has expired (idle {ago(idle)}, {ttl} cache). "
-            f"Sending now re-writes {ctx:,} tokens, about ${ctx * wr / 1e6:,.2f}. "
-            f"A new session starts at about ${fresh * wr / 1e6:,.2f}.")
+    now, new = ctx * wr / 1e6, fresh * wr / 1e6
+    return {"text": (f"this session's prompt cache has expired (idle {ago(idle)}, {ttl} cache). "
+                     f"Sending now re-writes {ctx:,} tokens, about ${now:,.2f}. "
+                     f"A new session starts at about ${new:,.2f}."),
+            "tokens": ctx, "now": now, "fresh": new}
 
 def cold_cli(args):
     """--cold-check <sid>: the cold-cache sentence as JSON, nothing written.
@@ -338,7 +341,8 @@ def cold_cli(args):
     c = cold_resume(b.get("cold_resume") or {}, load(os.path.join(HERE, "prices.json"), {}),
                     handoff_touched(sid, last))
     # started: a handoff note older than the last call is stale
-    print(json.dumps({"cold": c, "started": last[0]} if c else {}))
+    print(json.dumps({"cold": c["text"], "tokens": c["tokens"], "now": c["now"], "fresh": c["fresh"],
+                      "started": last[0]} if c else {}))
     return 0
 
 def idle_cli(sid):
@@ -562,7 +566,7 @@ def main():
                     json.dump(st, fh)
             except Exception:
                 pass
-            msg = (f"TokenTab: {c} Nothing was sent. Send the prompt again within "
+            msg = (f"TokenTab: {c['text']} Nothing was sent. Send the prompt again within "
                    f"{int(cold.get('confirm_seconds', 120))}s to go ahead anyway. "
                    f"(/compact does not help here: it reads the whole context once too.)")
             print(json.dumps({"decision": "block", "reason": msg, "systemMessage": msg}))

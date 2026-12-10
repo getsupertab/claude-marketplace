@@ -197,7 +197,7 @@ export const HELD = 'TokenTab: held back, the prompt cache has expired. Continue
 // The held prompt the band above the prompt box asks about. A hook may not wait on the
 // person (its 10 s budget runs on), so the prompt is dropped and Continue sends it again.
 // `handoff` the note written before the cache expired; `note` a line under the question (copied).
-type ColdAsk = { text: string, prompt: string, attachments: PromptSubmitInput['attachments'], failed?: string, handoff?: string, note?: string }
+type ColdAsk = { cold: Cold, prompt: string, attachments: PromptSubmitInput['attachments'], failed?: string, handoff?: string, note?: string }
 let coldAsk: ColdAsk | undefined
 // Counts /clears and resumes: an answer that arrives after one belongs to the ended conversation.
 let conversation = 0
@@ -206,13 +206,23 @@ let resending = false
 
 // The cold-cache sentence and when the last call started (epoch seconds), or undefined: a warm
 // cache, the check failed, or no surface to ask on (a -p run), where the guard blocks once as before.
-async function coldCheck($: EngineInterface): Promise<{ text: string, started?: number } | undefined> {
+// The guard's figures for a cold cache: the context sending re-writes and what that and a new session cost.
+type Cold = { tokens: number, now: number, fresh: number }
+
+async function coldCheck($: EngineInterface): Promise<{ cold: Cold, started?: number } | undefined> {
   try {
-    const { cold, started } = JSON.parse(await python($, 'guard.py', ['--cold-check', await sid($)])) as { cold?: string, started?: number }
-    if (!cold || (await $.session.surfaces()).length === 0) return undefined
-    return { text: `${cold[0]!.toUpperCase()}${cold.slice(1)}`, started }
+    const { cold, tokens, now, fresh, started } = JSON.parse(await python($, 'guard.py', ['--cold-check', await sid($)])) as Partial<Cold> & { cold?: string, started?: number }
+    if (!cold || tokens === undefined || now === undefined || fresh === undefined || (await $.session.surfaces()).length === 0) return undefined
+    return { cold: { tokens, now, fresh }, started }
   } catch { return undefined }
 }
+
+/** The band's cost line, under its question and buttons. */
+export const coldCost = (c: Cold, handoff: boolean): string => handoff
+  ? `Sending here re-writes ${int(c.tokens)} tokens, about ${usd(c.now)}; a new chat starts at about ${usd(c.fresh)}. This chat stays under /resume.`
+  : `Sending re-writes ${int(c.tokens)} tokens, about ${usd(c.now)}; a new session starts at about ${usd(c.fresh)}.`
+export const COLD_NEW_CHAT = 'Cache expired. Start a new chat from the handoff note?'
+export const COLD_SEND = 'Cache expired. Send your prompt anyway?'
 
 // The terminal keeps a dropped prompt in the box: once sent from here, it would go twice.
 async function emptyBox($: EngineInterface, prompt: string): Promise<void> {
@@ -1235,32 +1245,20 @@ export const register: Register = (on, pluginOptions) => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const ask = coldAsk
     const hold = <Button key="cold-hold" label={DONT_SEND} plain onPress={() => { void answerCold($, ask, false) }} />
-    if (ask.handoff !== undefined) {
-      return (
-        <Box flexDirection="column" gap={1}>
-          <Text>{ask.text}</Text>
-          <Text>A handoff note was written before the cache expired. A new chat can start from it; this one stays under /resume.</Text>
-          {ask.note ? <Text dimColor>{ask.note}</Text> : null}
-          {ask.failed ? <Text color="red">TokenTab: {ask.failed}</Text> : null}
-          <Text bold>Continue in a new chat?</Text>
-          <Box gap={1}>
-            <Button key="cold-new" label={NEW_CHAT} plain variant="primary" onPress={press => { void newChat($, ask, press.surface) }} />
-            <Button key="cold-copy" label={COPY_HANDOFF} plain onPress={press => { void pressCopy($, ask, press.surface) }} />
-            <Button key="cold-send" label={SEND_HERE} plain onPress={() => { void answerCold($, ask, true) }} />
-            {hold}
-          </Box>
-        </Box>
-      )
-    }
+    const handoff = ask.handoff !== undefined
+    // Question and buttons first: a band taller than its rows scrolls, and the buttons must not be what scrolls away.
     return (
-      <Box flexDirection="column" gap={1}>
-        <Text>{ask.text}</Text>
-        {ask.failed ? <Text color="red">TokenTab: {ask.failed}</Text> : null}
-        <Text bold>Send your prompt anyway?</Text>
-        <Box gap={1}>
-          <Button key="cold-send" label={CONTINUE} plain variant="primary" onPress={() => { void answerCold($, ask, true) }} />
+      <Box flexDirection="column">
+        <Text bold>{handoff ? COLD_NEW_CHAT : COLD_SEND}</Text>
+        <Box gap={1} flexWrap="wrap">
+          {handoff ? <Button key="cold-new" label={NEW_CHAT} plain variant="primary" onPress={press => { void newChat($, ask, press.surface) }} /> : null}
+          {handoff ? <Button key="cold-copy" label={COPY_HANDOFF} plain onPress={press => { void pressCopy($, ask, press.surface) }} /> : null}
+          <Button key="cold-send" label={handoff ? SEND_HERE : CONTINUE} plain variant={handoff ? undefined : 'primary'} onPress={() => { void answerCold($, ask, true) }} />
           {hold}
         </Box>
+        {ask.failed ? <Text color="red">TokenTab: {ask.failed}</Text> : null}
+        {ask.note ? <Text dimColor>{ask.note}</Text> : null}
+        <Text dimColor>{coldCost(ask.cold, handoff)}</Text>
       </Box>
     )
   })
@@ -1374,7 +1372,7 @@ export const register: Register = (on, pluginOptions) => {
     if (cold && conversation === at) {
       const handoff = await readHandoff($, cold.started)
       if (conversation !== at) return next(e)
-      coldAsk = { text: cold.text, prompt: e.text, attachments: e.attachments, handoff }
+      coldAsk = { cold: cold.cold, prompt: e.text, attachments: e.attachments, handoff }
       $.ui.invalidate('ui.render')
       return { drop: handoff === undefined ? HELD : HELD_HANDOFF }
     }
