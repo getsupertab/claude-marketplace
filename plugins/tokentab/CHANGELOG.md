@@ -4,6 +4,12 @@ Changes since 1.3.4, the version listed in the
 [buildwithclaude](https://github.com/davepoon/buildwithclaude) marketplace (2026-11-11).
 The numbers in brackets are pull requests in this repository.
 
+## 1.17.4 (2026-12-29)
+
+- Price Claude Opus 5.6 and Sonnet 5.6 explicitly at their published API rates, including
+  the 0.05x cache-hit rate. Sonnet 5.6 no longer uses the more expensive unknown-model
+  fallback; both models are recognized by the price verification check.
+
 ## 1.17.3 (2026-12-04)
 
 - After you close the pane, the Claude desktop app shows one TokenTab bar, not three: the

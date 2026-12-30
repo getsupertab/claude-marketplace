@@ -184,6 +184,40 @@ def verified_case(prices):
     return errs
 
 
+def claude_56_prices_case(prices):
+    """Both Claude 5.6 models have explicit rates, including the 0.05x cache read.
+    Test actual accounting with 1,000 tokens per billing bucket and the ledger's
+    cache-write inference against the published API prices."""
+    errs = []
+    expected = {
+        "claude-opus-5-6": {"input": 0.004, "output": 0.020, "cache_write_5m": 0.005,
+                            "cache_write_1h": 0.008, "cache_read": 0.0002},
+        "claude-sonnet-5-6": {"input": 0.002, "output": 0.010, "cache_write_5m": 0.0025,
+                              "cache_write_1h": 0.004, "cache_read": 0.0001},
+    }
+    for model, want in expected.items():
+        b = kt.Bucket()
+        b.add(usage(i=1000, r=1000, w5=1000, w1=1000, o=1000), model, prices, None)
+        for key, usd in want.items():
+            got = b.cost_bm.get(model, {}).get(key, 0)
+            if abs(got - usd) > 1e-9:
+                errs.append(f"{model} {key}: {got}, want {usd}")
+        if abs(b.cost - sum(want.values())) > 1e-9:
+            errs.append(f"{model} total: {b.cost}, want {sum(want.values())}")
+        if model not in prices.get("models", {}) or not kt.prices_verified(prices, b):
+            errs.append(f"{model}: explicit price should be verified")
+        for ttl in ("5m", "1h"):
+            usd = want["input"] + want["output"] + want["cache_read"] + want[f"cache_write_{ttl}"]
+            line = {"model": model, "tokens": {"input": 1000, "output": 1000,
+                    "cache_read": 1000, "cache_write": 1000}, "cost_usd_cc": usd}
+            if abs(kt.line_price(line, prices, ttl) - usd) > 1e-9:
+                errs.append(f"{model} ledger {ttl}: unexpected price")
+            if kt.write_ttl(line, prices) != ttl or kt.price_drift(line, prices):
+                errs.append(f"{model} ledger {ttl}: unexpected TTL or price drift")
+    print("[Claude 5.6 prices] " + ("OK" if not errs else "FAIL"))
+    return errs
+
+
 def hover_list_check(b, tb=None):
     """The list beside the page's Sankey, in its hover state: for every target (a node, a
     ribbon), each column's slices sum to the target's total, except the tool column, which
@@ -578,6 +612,7 @@ def main():
     errs += requests_case(store, prices)
     errs += saved_state_case(prices)
     errs += verified_case(prices)
+    errs += claude_56_prices_case(prices)
     for err in errs:
         print("  " + err)
     print("ALL OK" if not errs else f"{len(errs)} FAILURES")
